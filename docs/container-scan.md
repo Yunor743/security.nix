@@ -76,8 +76,9 @@ leaves the host.
 ## Journal lines and MiniSOC
 
 Same format as [vulnix](vulnix.md#journal-lines), with `scanner="trivy"`, the
-image as `target` (`reference@sha256:<12 hex of the id>`), and the fixed
-version when Trivy knows one:
+image as `target` (`reference@sha256:<12 hex of the id>`), the fixed
+version when Trivy knows one, and `desc` from Trivy's `Title` (else
+`Description`) of the `top` CVEs:
 
 ```text
 vulnerable scanner="trivy" target="docker.io/library/nginx:1.27@sha256:0123456789ab" pname="openssl" version="3.0.13-r0" severity="high" count="2" max_cvss="9.8" top="CVE-…,CVE-…" cves="CVE-…,CVE-…" fixed="3.0.15-r0"

@@ -268,6 +268,8 @@ rec {
       if score > 0.0 { details = details + ", max CVSS " + to_string(score) }
       fixed = string(kv.fixed) ?? ""
       if fixed != "" { details = details + ", fix " + fixed }
+      instances = to_int(kv.instances) ?? 1
+      if instances > 1 { details = details + ", " + to_string(instances) + " copies" }
       more = ""
       if count > 3 { more = " (+" + to_string(count - 3) + ")" }
       .parsed.message = scanner + ": " + pname + " " + version + where + " is affected by " + to_string(count) + " CVE (" + details + "): " + (string(kv.top) ?? "") + more
@@ -279,6 +281,12 @@ rec {
       if fixed != "" { .parsed.fixed = fixed }
       if is_string(kv.found_by) { .parsed.found_by = split(string!(kv.found_by), ",") }
       if is_string(kv.containers) { .parsed.containers = split(string!(kv.containers), ",") }
+      if instances > 1 { .parsed.instances = instances }
+      if is_string(kv.partial) { .parsed.partial = split(string!(kv.partial), ",") }
+      # For the AI (a CVE of a homonymous product), but not in the alert id:
+      # a reworded NVD description must not open a new alert.
+      if is_string(kv.desc) { .parsed.cve_descriptions = split(string!(kv.desc), " | ") }
+      .raw = replace(.raw, r' desc="[^"]*"', "")
     } else {
       abort
     }

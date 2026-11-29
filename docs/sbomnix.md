@@ -84,7 +84,10 @@ The same format as [vulnix](vulnix.md#journal-lines), with `scanner="vulnxscan"`
 
 - `found_by="grype,vulnix"`: the scanners that reported the package; a
   finding reported by several scanners is more credible;
-- `fixed="…"`: with triage, the version nixpkgs already ships with a fix.
+- `fixed="…"`: with triage, the version nixpkgs already ships with a fix;
+- `desc="…"`: the descriptions of the `top` CVEs, as for
+  [vulnix](vulnix.md#journal-lines), read from vulnxscan's `--evidence-out`
+  JSON (grype's descriptions; vulnxscan's CSV has none).
 
 ```text
 vulnerable scanner="vulnxscan" target="system" pname="curl" version="8.1.0" severity="high" count="1" max_cvss="7.5" top="CVE-2023-38545" cves="CVE-2023-38545" found_by="grype,vulnix"

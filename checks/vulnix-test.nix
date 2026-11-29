@@ -1,7 +1,8 @@
 # security.vulnix with the real vulnix against a fictional NVD mirror served
-# on loopback (fake-nvd.nix): a CVE on a `hello` package is reported as one
-# deterministic journal line, a whitelisted one is not, the line reaches the
-# MiniSOC spool as a critical alert, and a failed scan is reported too.
+# on loopback (fake-nvd.nix): two derivations of a `hello` package (one with a
+# CVE patch) are reported as one deterministic journal line with the CVE
+# descriptions, a whitelisted CVE is not, the line reaches the MiniSOC spool
+# as a critical alert, and a failed scan is reported too.
 { pkgs, self }:
 
 let
@@ -20,7 +21,10 @@ pkgs.testers.runNixOSTest {
     security.vulnix = {
       enable = true;
       scanSystem = false;
-      paths = [ nvd.targetPath ];
+      paths = [
+        nvd.targetPath
+        nvd.patchedTargetPath
+      ];
       mirror = nvd.mirrorUrl;
       whitelist.hello = {
         cve = [ "CVE-2099-0002" ];
@@ -43,6 +47,7 @@ pkgs.testers.runNixOSTest {
     machine.wait_for_unit("minisoc-collector.service")
     machine.wait_for_open_port(8000)
     machine.succeed("${nvd.buildTarget}")
+    machine.succeed("${nvd.buildPatchedTarget}")
 
     with subtest("the timer is installed"):
         machine.succeed("systemctl list-timers --all | grep -q vulnix.timer")
@@ -56,19 +61,30 @@ pkgs.testers.runNixOSTest {
         print("\n".join(out))
         hello = [l for l in out if 'pname="hello"' in l]
         assert len(hello) == 1, out
-        assert 'version="${nvd.helloVersion}" severity="critical" count="1" max_cvss="9.8" top="CVE-2099-0001"' in hello[0], hello
-        assert hello[0].startswith('vulnerable scanner="vulnix" target="nix-store" '), hello
-        assert "CVE-2099-0002" not in hello[0], hello
-        machine.succeed("""journalctl -u vulnix.service -o cat | grep -q 'scan_done scanner="vulnix" target="nix-store" vulnerable="1" cves="1" whitelisted="1"'""")
+        # Two derivations of hello, grouped; CVE-2099-0003 is patched in one.
+        assert hello[0] == (
+            'vulnerable scanner="vulnix" target="nix-store" pname="hello" version="${nvd.helloVersion}"'
+            ' severity="critical" count="2" max_cvss="9.8" top="CVE-2099-0001,CVE-2099-0003"'
+            ' cves="CVE-2099-0001,CVE-2099-0003" instances="2" partial="CVE-2099-0003"'
+            ' desc="CVE-2099-0001: Fictional \'greeting\' overflow / in hello (security.nix tests)'
+            ' | CVE-2099-0003: Fictional flaw fixed by a patch in one copy"'
+        ), hello
+        machine.succeed("""journalctl -u vulnix.service -o cat | grep -q 'scan_done scanner="vulnix" target="nix-store" vulnerable="1" cves="2" whitelisted="1"'""")
         report = json.loads(machine.succeed("cat /var/lib/private/vulnix/report.json"))
-        entry = [e for e in report if e["pname"] == "hello"][0]
-        assert entry["whitelisted"] == ["CVE-2099-0002"], entry
+        entries = [e for e in report if e["pname"] == "hello"]
+        assert len(entries) == 2, report
+        assert all(e["whitelisted"] == ["CVE-2099-0002"] for e in entries), entries
         assert machine.succeed("stat -c %a /var/lib/private").strip() == "700"
 
     with subtest("the finding reaches the MiniSOC spool as a critical alert"):
         machine.wait_until_succeeds(
             "cat /var/lib/minisoc-collector/spool/*.ndjson | grep vuln_vulnerable | grep -q '\"severity\":\"critical\"'"
         )
+        rec = json.loads(machine.succeed("cat /var/lib/minisoc-collector/spool/*.ndjson | grep vuln_vulnerable | head -1"))
+        # The descriptions reach the AI but are not part of the alert id.
+        assert rec["parsed"]["cve_descriptions"][1] == "CVE-2099-0003: Fictional flaw fixed by a patch in one copy", rec
+        assert rec["parsed"]["partial"] == ["CVE-2099-0003"] and rec["parsed"]["instances"] == 2, rec
+        assert " desc=" not in rec["raw"], rec
 
     with subtest("a second scan (cached NVD) gives the same line"):
         machine.succeed("systemctl start vulnix.service")

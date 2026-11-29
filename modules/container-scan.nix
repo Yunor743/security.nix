@@ -252,7 +252,8 @@ let
           + kv("count"; $v | length) + kv("max_cvss"; [ $v[].score ] | max)
           + kv("top"; [ $v[:3][].id ] | join(","))
           + kv("cves"; [ $v[].id ] | sort | join(","))
-          + ([ $v[].fixed | select(. != "") ] | unique | if length > 0 then kv("fixed"; last) else "" end)),
+          + ([ $v[].fixed | select(. != "") ] | unique | if length > 0 then kv("fixed"; last) else "" end)
+          + desc_kv([ $v[:3][].id ]; [ $g[] | { (.VulnerabilityID): (.Title // .Description // "") } ] | add)),
       ("scan_done " + hdr + kv("vulnerable"; $kept | map([.PkgName, .InstalledVersion]) | unique | length)
         + kv("cves"; $kept | map(.VulnerabilityID) | unique | length)
         + kv("whitelisted"; $all | map(select(accepted("vulnerability"; .VulnerabilityID; .PkgName))) | length))

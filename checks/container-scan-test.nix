@@ -18,7 +18,8 @@ let
         exec ${pkgs.jq}/bin/jq '{Results: [{Target: "sbom", Vulnerabilities: [.components[]
           | select(.name == "openssl")
           | {VulnerabilityID: "CVE-2099-1000", PkgName: .name, InstalledVersion: .version,
-             FixedVersion: "9.9.9-r0", Severity: "HIGH", CVSS: {nvd: {V3Score: 7.5}}}]}]}' "$f"
+             FixedVersion: "9.9.9-r0", Severity: "HIGH", CVSS: {nvd: {V3Score: 7.5}},
+             Title: "openssl: fictional flaw"}]}]}' "$f"
       fi
     done
     exec ${trivy}/bin/trivy "$@"
@@ -147,6 +148,7 @@ pkgs.testers.runNixOSTest {
         for version in ["3.0.13-r0", "3.0.12-r0", "3.0.11-r0", "3.0.10-r0"]:
             line = [l for l in vulns if f'version="{version}"' in l]
             assert len(line) == 1 and 'severity="high"' in line[0] and 'fixed="9.9.9-r0"' in line[0], (version, vulns)
+            assert line[0].endswith(' desc="CVE-2099-1000: openssl: fictional flaw"'), line
         assert any('target="localhost/app-rootless:1@sha256:' in l for l in vulns), vulns
         secrets = journal("secret")
         print("\n".join(secrets))

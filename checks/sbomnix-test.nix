@@ -105,6 +105,7 @@ pkgs.testers.runNixOSTest {
         line = out[0]
         assert line.startswith('vulnerable scanner="vulnxscan" target="hello" pname="hello" version="${nvd.helloVersion}" severity="critical" count="2" max_cvss="9.8" top="CVE-2099-0001,CVE-2099-0003"'), line
         assert 'found_by="grype,vulnix"' in line, line
+        assert ' desc="CVE-2099-0001: ' in line, line
         assert "CVE-2099-0002" not in line, line
         machine.succeed("""journalctl -u sbomnix.service -o cat | grep -q 'scan_done scanner="vulnxscan" target="hello" vulnerable="1" cves="2" whitelisted="1"'""")
         machine.succeed(f"test -s {state}/vulns.csv")

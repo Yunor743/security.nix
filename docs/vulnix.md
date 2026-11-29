@@ -68,6 +68,19 @@ all its roots at once, so `target` is `system` when only the system is
 scanned, `nix-store` otherwise. The line holds no timestamp nor store hash,
 so the same finding on the next scan is the same line.
 
+vulnix reports derivations: two copies of a package (two nixpkgs instances in
+the closure) are **one line** per pname + version, with the union of their
+CVEs, `instances="2"`, and `partial="CVE-…"` for the CVEs absent from at least
+one copy (a patch applied in only one). `scan_done` counts packages and
+distinct CVEs. The per-derivation detail stays in `report.json`.
+
+`desc="CVE-…: <description> | …"` holds the start (160 characters) of the
+description of each `top` CVE, cleaned of `"`, `\`, `|` and newlines. It lets
+the MiniSOC AI recognise a CVE of a homonymous product (a Jenkins plugin, a
+Windows client, a Debian script). MiniSOC removes it from the raw line before
+computing the alert id, so a reworded NVD description opens no new alert;
+the alert gets it as the `cve_descriptions` field.
+
 ## MiniSOC
 
 `services.minisoc.integrations.vulnix.enable` follows `security.vulnix.enable`.

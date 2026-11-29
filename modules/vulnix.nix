@@ -58,23 +58,30 @@ let
     ++ cfg.paths
   );
 
-  # One line per vulnerable package; CVEs sorted by score for `top`.
+  # One line per vulnerable package. vulnix reports derivations: two copies
+  # of a package (two nixpkgs instances in the closure) are grouped by pname +
+  # version, with the union of their CVEs. CVEs sorted by score for `top`.
   linesJq = pkgs.writeText "vulnix-lines.jq" ''
     ${vlib.jqLib}
     def hdr: "scanner=\"vulnix\"" + kv("target"; ${builtins.toJSON target});
-    (.[]
-      | select(.affected_by | length > 0)
-      | . as $p
-      | [ .affected_by[] | { id: ., score: ($p.cvssv3_basescore[.] // 0) } ]
-      | sort_by(-.score, .id) as $v
-      | "vulnerable " + hdr + kv("pname"; $p.pname) + kv("version"; $p.version)
-        + kv("severity"; $v[0].score | sev_of_cvss) + kv("count"; $v | length)
-        + kv("max_cvss"; $v[0].score) + kv("top"; [ $v[:3][].id ] | join(","))
-        + kv("cves"; $p.affected_by | join(","))),
-    ("scan_done " + hdr
-      + kv("vulnerable"; map(select(.affected_by | length > 0)) | length)
-      + kv("cves"; map(.affected_by | length) | add // 0)
-      + kv("whitelisted"; map(.whitelisted | length) | add // 0))
+    . as $all
+    | ([ .[] | select(.affected_by | length > 0) ] | group_by([.pname, .version])) as $groups
+    | ($groups[]
+        | . as $g
+        | [ $g[] | . as $p | .affected_by[] | { id: ., score: ($p.cvssv3_basescore[.] // 0) } ]
+        | group_by(.id) | map(max_by(.score)) | sort_by(-.score, .id) as $v
+        | [ $v[].id as $id | select(any($g[]; . as $e | $id | IN($e.affected_by[]) | not)) | $id ] as $partial
+        | "vulnerable " + hdr + kv("pname"; $g[0].pname) + kv("version"; $g[0].version)
+          + kv("severity"; $v[0].score | sev_of_cvss) + kv("count"; $v | length)
+          + kv("max_cvss"; $v[0].score) + kv("top"; [ $v[:3][].id ] | join(","))
+          + kv("cves"; [ $v[].id ] | sort | join(","))
+          + (if ($g | length) > 1 then kv("instances"; $g | length) else "" end)
+          + (if $partial != [ ] then kv("partial"; $partial | sort | join(",")) else "" end)
+          + desc_kv([ $v[:3][].id ]; [ $g[].description // { } ] | add)),
+      ("scan_done " + hdr
+        + kv("vulnerable"; $groups | length)
+        + kv("cves"; [ $all[].affected_by[] ] | unique | length)
+        + kv("whitelisted"; [ $all[].whitelisted[] ] | unique | length))
   '';
 
   scan = pkgs.writeShellScript "vulnix-scan" ''

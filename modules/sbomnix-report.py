@@ -4,11 +4,12 @@ whitelist ENTRIES_JSON
     Print the vulnxscan whitelist CSV, without the entries whose `until`
     date has passed (vulnxscan's whitelist has no expiry).
 
-lines TARGET REPORT_CSV TRIAGE_CSV STDERR
+lines TARGET REPORT_CSV TRIAGE_CSV STDERR EVIDENCE_JSON
     Print the journal lines of one vulnxscan run (format in vulnscan-lib.nix):
     one `vulnerable` line per package, `scan_done`, and a `scan_failed` line
     for vulnix when vulnxscan dropped its results. Missing files are fine:
-    vulnxscan writes no report when it finds nothing.
+    vulnxscan writes no report when it finds nothing. The evidence JSON is
+    only read for the CVE descriptions (it also lists whitelisted findings).
 """
 
 import csv
@@ -21,6 +22,7 @@ import sys
 SCANNERS = ("grype", "osv", "vulnix")
 RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 WORDS = {"moderate": "medium", "important": "high"}
+DESC_LENGTH = int(os.environ.get("DESC_LENGTH", "160"))
 
 
 def kv(key, value):
@@ -50,6 +52,26 @@ def severity(value):
     return word if word in RANK else "unknown"
 
 
+def clean_desc(text):
+    # As `clean_desc` in vulnscan-lib.nix: the value never needs an escape.
+    text = re.sub(r"[\\|]", "/", re.sub(r"\s+", " ", text).replace('"', "'")).strip()
+    return text if len(text) <= DESC_LENGTH else text[: DESC_LENGTH - 1] + "…"
+
+
+def read_descriptions(path):
+    """{vuln_id: description} from vulnxscan's evidence JSON."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            observations = json.load(f).get("observations", [])
+    except (OSError, ValueError, AttributeError):
+        return {}
+    out = {}
+    for o in observations:
+        if isinstance(o, dict) and o.get("description"):
+            out.setdefault(o.get("vuln_id", ""), str(o["description"]))
+    return out
+
+
 def read_csv(path):
     if not os.path.exists(path):
         return None, []
@@ -72,9 +94,10 @@ def whitelist(entries_json):
         )
 
 
-def lines(target, report_csv, triage_csv, stderr_path):
+def lines(target, report_csv, triage_csv, stderr_path, evidence_json):
     fields, rows = read_csv(report_csv)
     _, triage = read_csv(triage_csv)
+    descriptions = read_descriptions(evidence_json)
     head = 'scanner="vulnxscan"' + kv("target", target)
 
     # vulnxscan keeps going when vulnix fails (it logs the CalledProcessError
@@ -124,6 +147,13 @@ def lines(target, report_csv, triage_csv, stderr_path):
             line += kv("fixed", fixed[-1])
         if found_by:
             line += kv("found_by", ",".join(found_by))
+        desc = [
+            f"{r['vuln_id']}: {clean_desc(descriptions[r['vuln_id']])}"
+            for r in ranked[:3]
+            if clean_desc(descriptions.get(r["vuln_id"], ""))
+        ]
+        if desc:
+            line += kv("desc", " | ".join(desc))
         print(line)
 
     print(
@@ -141,4 +171,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "whitelist":
         whitelist(sys.argv[2])
     else:
-        sys.exit(lines(*sys.argv[2:6]))
+        sys.exit(lines(*sys.argv[2:7]))

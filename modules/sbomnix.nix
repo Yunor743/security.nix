@@ -107,13 +107,15 @@ let
       ${lib.optionalString cfg.scan.enable ''
         rm -rf "$work/scan" && mkdir "$work/scan"
         rc=0
-        vulnxscan "$real" $bt ${scanArgs} "''${wl[@]}" --out "$work/scan/vulns.csv" 2> "$work/scan/stderr" || rc=$?
+        vulnxscan "$real" $bt ${scanArgs} "''${wl[@]}" --out "$work/scan/vulns.csv" \
+          --evidence-out "$work/scan/evidence.json" 2> "$work/scan/stderr" || rc=$?
         cat "$work/scan/stderr" >&2
         if [ "$rc" -ne 0 ]; then
           fail vulnxscan "$name" "$rc"
           return
         fi
-        python3 ${report} lines "$name" "$work/scan/vulns.csv" "$work/scan/vulns.triage.csv" "$work/scan/stderr" || failed=1
+        DESC_LENGTH=${toString vlib.descLength} python3 ${report} lines "$name" "$work/scan/vulns.csv" \
+          "$work/scan/vulns.triage.csv" "$work/scan/stderr" "$work/scan/evidence.json" || failed=1
         rm -f "$dir/vulns.csv" "$dir/vulns.triage.csv"
         cp "$work/scan/"vulns*.csv "$dir/" 2> /dev/null || true
       ''}

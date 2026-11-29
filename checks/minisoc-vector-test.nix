@@ -228,6 +228,16 @@ let
           assert!(!exists(.parsed.fixed))
         ''
       )
+      (case "vuln-vulnix-grouped-desc" "parse_mac_vuln"
+        ''vulnerable scanner="vulnix" target="system" pname="libssh2" version="1.11.1" severity="high" count="2" max_cvss="7.5" top="CVE-2026-3,CVE-2026-4" cves="CVE-2026-3,CVE-2026-4" instances="2" partial="CVE-2026-4" desc="CVE-2026-3: Out-of-bounds read in libssh2, key=value | CVE-2026-4: Jenkins Git Plugin: 'x' / y"''
+        ''
+          assert_eq!(.parsed.message, "vulnix: libssh2 1.11.1 is affected by 2 CVE (high, max CVSS 7.5, 2 copies): CVE-2026-3,CVE-2026-4")
+          assert_eq!(.parsed.instances, 2)
+          assert_eq!(.parsed.partial, ["CVE-2026-4"])
+          assert_eq!(.parsed.cve_descriptions, ["CVE-2026-3: Out-of-bounds read in libssh2, key=value", "CVE-2026-4: Jenkins Git Plugin: 'x' / y"])
+          assert_eq!(.raw, "vulnerable scanner=\"vulnix\" target=\"system\" pname=\"libssh2\" version=\"1.11.1\" severity=\"high\" count=\"2\" max_cvss=\"7.5\" top=\"CVE-2026-3,CVE-2026-4\" cves=\"CVE-2026-3,CVE-2026-4\" instances=\"2\" partial=\"CVE-2026-4\"")
+        ''
+      )
       (case "vuln-vulnix-unscored" "parse_mac_vuln"
         ''vulnerable scanner="vulnix" target="system" pname="hello" version="2.12.1" severity="unknown" count="1" max_cvss="0" top="CVE-2026-1" cves="CVE-2026-1"''
         ''

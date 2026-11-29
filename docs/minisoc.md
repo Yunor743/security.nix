@@ -243,7 +243,12 @@ scanners: `security.vulnix` ([vulnix.md](vulnix.md)), `security.sbomnix`
 ([sbomnix.md](sbomnix.md)) and `security.containerScan` for container images
 ([container-scan.md](container-scan.md)): `integrations.{vulnix,sbomnix,containerScan}`,
 sources `vulnix`, `sbomnix`, `container_scan`, event types `vuln_vulnerable`,
-`vuln_secret` and `vuln_scan_failed`.
+`vuln_secret` and `vuln_scan_failed`. A `vuln_vulnerable` alert carries the
+descriptions of its top CVEs (`cve_descriptions`, not part of the alert id),
+and the default classification prompt tells the AI to close it as a false
+positive only when every CVE targets another product of the same name,
+another platform or a version that is not one — never `benign` for a really
+vulnerable package (it would be auto-closed).
 
 Planned sources (ClamAV, Snort, Suricata, auditd, Elastic Agent, CrowdSec)
 need no code: declare them as above once the tool writes its log.
